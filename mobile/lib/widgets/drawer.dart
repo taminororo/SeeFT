@@ -16,13 +16,27 @@ class ApplicationDrawer {
                 context, '/my_shift_page', (Route<dynamic> route) => false)
           },
         ),
+        // ListTile(
+        //   title: Text("全体シフト"),
+        //   leading: Icon(Icons.dynamic_feed),
+        //   // onTap: () => {
+        //   //   Navigator.pushNamedAndRemoveUntil(
+        //   //       context, '/all_shift_page', (Route<dynamic> route) => false)
+        //   // },
+        // ),
         ListTile(
           title: Text("全体シフト"),
           leading: Icon(Icons.dynamic_feed),
-          // onTap: () => {
-          //   Navigator.pushNamedAndRemoveUntil(
-          //       context, '/all_shift_page', (Route<dynamic> route) => false)
-          // },
+          onTap: () async {
+            var url =
+                "https://docs.google.com/spreadsheets/d/REDACTED_SPREADSHEET_ID#gid=1709999697";
+            if (await canLaunch(url)) {
+              await launch(url);
+            } else {
+              final Error error = ArgumentError('Could not launch $url');
+              throw error;
+            }
+          },
         ),
         ListTile(
           title: Text("マニュアル一覧"),
@@ -69,7 +83,7 @@ class ApplicationDrawer {
           leading: Icon(Icons.help),
           onTap: () async {
             var url =
-                "https://docs.google.com/document/d/REDACTED_GOOGLE_FILE_ID/edit?usp=sharing";
+                "https://docs.google.com/document/d/REDACTED_GOOGLE_FILE_ID";
             if (await canLaunch(url)) {
               await launch(url);
             } else {
