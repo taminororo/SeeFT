@@ -10,7 +10,6 @@ mac-up:
 prod-up:
 	docker compose -f docker-compose.prod.yml up -d
 
-
 .PHONY: up-db
 up-db:
 	docker compose up db
@@ -74,6 +73,23 @@ seed:
 prod-seed:
 	docker compose -f docker-compose.prod.yml run --rm api go mod tidy
 	docker compose -f docker-compose.prod.yml run --rm api go run /app/seeds/seeds.go
+
+prod-seed-db:
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create1Bureaus.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create1Departments.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create1Grades.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create1Place.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create1Roles.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create1Times.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create1Weathers.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create1Years.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create2Dates.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create2Users.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create3Permissions.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create3Session.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create3Tasks.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/create4Shifts.sql
+	PGPASSWORD='REDACTED_PASSWORD' psql -h DB_HOST_REDACTED -U seeft -d seeft_db -f ./mysql/db/seed.sql
 
 .PHONY: mac seed
 mac-seed:
