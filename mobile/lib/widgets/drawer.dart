@@ -29,7 +29,7 @@ class ApplicationDrawer {
           leading: Icon(Icons.dynamic_feed),
           onTap: () async {
             var url =
-                "https://docs.google.com/spreadsheets/d/REDACTED_SPREADSHEET_ID#gid=1709999697";
+                "https://docs.google.com/spreadsheets/d/REDACTED_SPREADSHEET_ID/edit?gid=1158066929#gid=1158066929";
             if (await canLaunch(url)) {
               await launch(url);
             } else {
