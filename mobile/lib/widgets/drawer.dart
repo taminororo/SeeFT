@@ -83,7 +83,8 @@ class ApplicationDrawer {
           leading: Icon(Icons.help),
           onTap: () async {
             var url =
-                "https://docs.google.com/document/d/REDACTED_GOOGLE_FILE_ID";
+            "https://docs.google.com/presentation/d/REDACTED_GOOGLE_FILE_ID/edit#slide=id.p1";
+                //"https://docs.google.com/document/d/REDACTED_GOOGLE_FILE_ID";
             if (await canLaunch(url)) {
               await launch(url);
             } else {
