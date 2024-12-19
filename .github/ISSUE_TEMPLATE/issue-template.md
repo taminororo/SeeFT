@@ -1,0 +1,53 @@
+---
+name: issue template
+about: issueのテンプレート
+title: "【mobile-X-X】Title"
+labels: ''
+assignees: ''
+
+---
+
+# 開発概要
+#### 目的
+<!-- この機能を実装する目的 または このタスクの目的を記入 -->
+- 
+#### 開発期間
+- 開始日：
+- 締切日：
+
+# 考えられる開発内容
+<!-- チェックボックスで書くと「todo: △/○」みたいに表示されるので良き -->
+<!-- 編集対象のファイルパスが決まっていれば、なるべく書いておくといいかも -->
+- [ ] 
+
+# 備考
+- 
+
+# 参考
+
+### 開発の流れ
+1. PMにIssue（タスク）をもらう
+2. 開発をする（↓の「リンク」の『開発のやり方』を見よう！）
+3. チェックボックスを押していこう
+4. ヤバい状況になったらIssueの右側にあるStatusを「Help」にしてPMにSlackで連絡しよう
+5. チェックボックスが全部押せたらプルリクを作ろう
+6. レビューを待とう
+7. 修正点があれば修正しよう。なければPMがマージします！お疲れ様！
+
+### SeeFTのタスク管理のルール
+<!-- 44th（2024年）の決まりの例です。その年の管理方法はチームで決めます（docs/development/workflow.md の12節） -->
+1. タスクは全てGit-Hub Projectで管理する
+2. 全てのタスクに期日を決める
+3. 毎週タスクの進捗を確認する（MTに出られない人はSlackで報告）
+4. 毎週忙しさ（消化できるタスク量）を共有する
+5. Helpは余裕のある人がいれば巻き取る。いなければ期日を変更する
+
+### リンク
+- [開発の進め方（最新）](https://github.com/NUTFes/SeeFT/blob/develop/docs/development/workflow.md)：下の Wiki は 2024 年の版です。食い違うときはこちらに従ってください
+- [開発のやり方](https://github.com/NUTFes/SeeFT/wiki/Git%E3%81%A8GitHub%E3%81%AE%E4%BD%BF%E3%81%84%E6%96%B9%EF%BC%88SeeFT%EF%BC%89#%E3%82%88%E3%81%97%E9%96%8B%E7%99%BA%E3%81%97%E3%82%88%E3%81%86%E3%81%A3%E3%81%A6%E3%81%AA%E3%81%A3%E3%81%9F%E3%81%A8%E3%81%8D)
+- [SeeFTのタスク管理のルール](https://github.com/NUTFes/SeeFT/wiki/SeeFT%E3%81%AE%E3%82%BF%E3%82%B9%E3%82%AF%E7%AE%A1%E7%90%86%E3%81%AE%E3%83%AB%E3%83%BC%E3%83%AB)
+- [環境構築](https://github.com/NUTFes/SeeFT/wiki/%E7%92%B0%E5%A2%83%E6%A7%8B%E7%AF%89)
+- [GitとGitHubの使い方（SeeFT）](https://github.com/NUTFes/SeeFT/wiki/Git%E3%81%A8GitHub%E3%81%AE%E4%BD%BF%E3%81%84%E6%96%B9%EF%BC%88SeeFT%EF%BC%89)
+- [SeeFT Projects](https://github.com/orgs/NUTFes/projects/1/views/7)
+- [SeeFT Wiki](https://github.com/NUTFes/SeeFT/wiki)
+- Figma：チームのページの URL は、後任にだけ渡す別紙にある
