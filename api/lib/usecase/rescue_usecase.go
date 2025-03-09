@@ -26,7 +26,9 @@ func NewRescueUseCase() RescueUseCase {
 func (u *rescueUseCase) CreateRescue(ctx context.Context, taskID string) error {
 	url := "https://script.google.com/macros/s/REDACTED/exec"
 	data := map[string]string{"task_id": taskID}
+	
 	jsonData, err := json.Marshal(data)
+
 	if err != nil {
 		return errors.Wrap(err, "failed to marshal data")
 	}
