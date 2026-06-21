@@ -30,8 +30,8 @@ class ApplicationDrawer {
           onTap: () async {
             var url =
                 "https://docs.google.com/spreadsheets/d/REDACTED_SPREADSHEET_ID/edit?gid=1158066929#gid=1158066929";
-            if (await canLaunch(url)) {
-              await launch(url);
+            if (await canLaunchUrl(Uri.parse(url))) {
+              await launchUrl(Uri.parse(url));
             } else {
               final Error error = ArgumentError('Could not launch $url');
               throw error;
@@ -85,8 +85,8 @@ class ApplicationDrawer {
             var url =
             "https://docs.google.com/presentation/d/REDACTED_GOOGLE_FILE_ID/edit#slide=id.p1";
                 //"https://docs.google.com/document/d/REDACTED_GOOGLE_FILE_ID";
-            if (await canLaunch(url)) {
-              await launch(url);
+            if (await canLaunchUrl(Uri.parse(url))) {
+              await launchUrl(Uri.parse(url));
             } else {
               final Error error = ArgumentError('Could not launch $url');
               throw error;
