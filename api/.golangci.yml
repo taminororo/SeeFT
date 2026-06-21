@@ -1,0 +1,27 @@
+version: "2"
+
+linters:
+  enable:
+    # gosec は、SSRF・弱い暗号・ファイルパスなどのルールが役に立つので、有効にしている。
+    - gosec
+    - revive
+  settings:
+    revive:
+      severity: warning
+    gosec: {}
+    govet:
+      # govet は既定で有効なので、linters.enable には書かない。ここでは既定で回らない analyzer を足す。
+      # unusedwrite は誤検知が無く、実際に使われていない書き込みを拾ったので足した（#430/#431）。
+      # shadow（err の再宣言が Go の定石と衝突して誤検知を含む）と fieldalignment（この規模では実利が無い）は見送った。
+      # 見直すときは、件数を測り直してから決める。
+      enable:
+        - unusedwrite
+
+issues:
+  # 既定の上限（同じ指摘 3 件、1 linter 50 件）だと件数が隠れ、片付けのときに件数を読み違えた（#371）。
+  # 0 は上限なし。
+  max-same-issues: 0
+  max-issues-per-linter: 0
+
+run:
+  timeout: 5m
