@@ -5,7 +5,7 @@
  * B列は タスク一覧のR列（VLOOKUP）→ タスク送信 → tasks.url とつながっているので、差し替えたあとにタスク送信が要る。
  */
 
-const SHIFT_SPREADSHEET_ID = 'REDACTED_GOOGLE_FILE_ID'; // 45th_シフト_ver0
+const SHIFT_SPREADSHEET_ID = 'SHIFT_SPREADSHEET_ID'; // 書き換え先のシフトスプシの ID。リポジトリには書かない（ライブの値と、46th での向け直しは別紙）
 const MANUAL_URL_SHEET_GID = 1172690727; // 「マニュアルURL」シート
 const MANUAL_URL_HEADERS = { key: 'マニュアル名', doc: 'ドキュメントURL' };
 
