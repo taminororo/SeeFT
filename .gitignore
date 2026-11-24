@@ -28,6 +28,10 @@ api/seeds/*
 web/prod/*
 api/docs/er-diagrams/*
 
+# 鍵と証明書（本番のディレクトリの外に置いたものも、誤ってコミットしないため）
+*.pem
+*.key
+
 # SchemaSpy
 api/docs/schemaspy/
 

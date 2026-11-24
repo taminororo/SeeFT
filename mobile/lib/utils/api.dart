@@ -112,21 +112,6 @@ class Api {
     }
   }
 
-  // POST Sign In (リダイレクションエラーが返ってくるため不使用)
-  Future postSignIn(request) async {
-    var url = Uri.parse('${constant.apiUrl}/auth');
-    var response = await http.post(url,
-        body: {'mail': 'user@example.com', 'password': 'REDACTED_PASSWORD'});
-
-    if (response.statusCode == 200) {
-      logger.i('success posted.');
-      return json.decode(response.body);
-    } else {
-      logger.e('failed posted.');
-      throw Exception('Failed POST in Api.post()');
-    }
-  }
-
   // Get Sign In
   Future signIn(studentNumber, password) async {
     //var url = constant.apiUrl + "/mail_auth/signin?email=" + mail;
