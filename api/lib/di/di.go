@@ -117,7 +117,7 @@ func InitializeServer(ctx context.Context) (db.Client, error) {
 			RedirectURL:  manualRedirectURL,
 			ManualDir:    manualDir,
 			UploadToken:  manualUploadToken,
-		})
+		}, userRepository)
 		manualController = controller.NewManualController(manualUseCase)
 	} else {
 		log.Printf("manual_gate: MANUAL_OAUTH_CLIENT_ID / MANUAL_OAUTH_CLIENT_SECRET / MANUAL_OAUTH_REDIRECT_URL が未設定のため、マニュアル配信ルートを無効化します")

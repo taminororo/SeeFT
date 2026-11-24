@@ -14,6 +14,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	sqlmock "github.com/DATA-DOG/go-sqlmock"
+	"github.com/NUTFes/SeeFT/api/lib/internals/repository"
+	"github.com/NUTFes/SeeFT/api/lib/internals/repository/abstract"
+	"github.com/stretchr/testify/require"
 )
 
 func newTestManualUseCase() *manualUseCase {
@@ -28,61 +33,81 @@ func newTestManualUseCase() *manualUseCase {
 	}
 }
 
-// IsAllowed のテーブルテスト。nutfesドメイン（大文字混じり含む）とallowExtraのみ許可され、
-// それ以外の大学アドレスや空文字は拒否されることを確認する。
-func TestManualUseCase_IsAllowed(t *testing.T) {
+// 名簿（users）の照会を sqlmock に差し替えた manualUseCase を作る
+func newTestManualUseCaseWithUsers(t *testing.T) (*manualUseCase, sqlmock.Sqlmock) {
+	t.Helper()
+
+	client, mock := newFakeDBClient(t)
+	t.Cleanup(client.CloseDB)
+
 	u := newTestManualUseCase()
+	u.userRep = repository.NewUserRepository(client, abstract.NewCrud(client))
+	return u, mock
+}
 
-	// テスト用にallowExtraへ例外アドレスを一時追加する
-	originalAllowExtra := manualAllowExtra
-	manualAllowExtra = []string{"vip@example.com"}
-	defer func() { manualAllowExtra = originalAllowExtra }()
+// 名簿のメールアドレスの照会（userRepository.FindIDByMail）に当たる正規表現
+const manualFindIDByMailQuery = `SELECT id FROM users WHERE LOWER\(TRIM\(mail\)\) = LOWER\(TRIM\(\$1\)\)`
 
-	cases := []struct {
-		name  string
-		email string
-		want  bool
-	}{
-		{
-			name:  "nutfesアドレスは許可",
-			email: "taro.nutfes@gmail.com",
-			want:  true,
-		},
-		{
-			name:  "nutfesアドレスの大文字混じりも許可（大小無視）",
-			email: "Taro.NUTFES@Gmail.com",
-			want:  true,
-		},
-		{
-			name:  "大学アドレスは拒否",
-			email: "taro@stn.nagaokaut.ac.jp",
-			want:  false,
-		},
-		{
-			name:  "空文字は拒否",
-			email: "",
-			want:  false,
-		},
-		{
-			name:  "allowExtraに含まれるアドレスは許可",
-			email: "vip@example.com",
-			want:  true,
-		},
-		{
-			name:  "allowExtraに含まれないgmailアドレスは拒否",
-			email: "someone@gmail.com",
-			want:  false,
-		},
-	}
+// IsAllowed は、名簿（users の mail）に登録されたアドレスだけを許可する。
+// 照会の前に小文字化と前後の空白の除去をし、空文字は照会せずに拒否する。
+func TestManualUseCase_IsAllowed(t *testing.T) {
+	t.Run("名簿に登録されたアドレスは許可", func(t *testing.T) {
+		u, mock := newTestManualUseCaseWithUsers(t)
+		mock.ExpectQuery(manualFindIDByMailQuery).WithArgs("taro@example.com").
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(10))
 
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := u.IsAllowed(c.email)
-			if got != c.want {
-				t.Errorf("IsAllowed(%q) = %v, want %v", c.email, got, c.want)
-			}
-		})
-	}
+		got, err := u.IsAllowed(context.Background(), "taro@example.com")
+
+		require.NoError(t, err)
+		require.True(t, got)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("大文字混じりと前後の空白は、小文字にして空白を除いてから照会する", func(t *testing.T) {
+		u, mock := newTestManualUseCaseWithUsers(t)
+		mock.ExpectQuery(manualFindIDByMailQuery).WithArgs("taro@example.com").
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(10))
+
+		got, err := u.IsAllowed(context.Background(), " Taro@Example.com ")
+
+		require.NoError(t, err)
+		require.True(t, got)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("名簿に無いアドレスは拒否", func(t *testing.T) {
+		u, mock := newTestManualUseCaseWithUsers(t)
+		mock.ExpectQuery(manualFindIDByMailQuery).WithArgs("someone@example.com").
+			WillReturnRows(sqlmock.NewRows([]string{"id"}))
+
+		got, err := u.IsAllowed(context.Background(), "someone@example.com")
+
+		require.NoError(t, err)
+		require.False(t, got)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("空文字は名簿を照会せずに拒否", func(t *testing.T) {
+		u, mock := newTestManualUseCaseWithUsers(t)
+
+		got, err := u.IsAllowed(context.Background(), "  ")
+
+		require.NoError(t, err)
+		require.False(t, got)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("名簿を照会できないときは拒否してエラーを返す", func(t *testing.T) {
+		u, mock := newTestManualUseCaseWithUsers(t)
+		mock.ExpectQuery(manualFindIDByMailQuery).WithArgs("taro@example.com").
+			WillReturnError(errors.New("connection refused"))
+
+		got, err := u.IsAllowed(context.Background(), "taro@example.com")
+
+		require.Error(t, err)
+		require.False(t, got)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
 }
 
 // MakeState / VerifyState のラウンドトリップと、改ざん・期限切れ時の拒否を確認する。
@@ -124,36 +149,58 @@ func TestManualUseCase_State(t *testing.T) {
 	})
 }
 
-// MakeSessionCookie / VerifySessionCookie のラウンドトリップと改ざん検知を確認する。
+// MakeSessionCookie / VerifySessionCookie のラウンドトリップと、改ざん・名簿からの削除の検知を確認する。
 func TestManualUseCase_SessionCookie(t *testing.T) {
-	u := newTestManualUseCase()
+	t.Run("発行したセッションCookieは、アドレスが名簿にあれば検証を通りメールアドレスを復元できる", func(t *testing.T) {
+		u, mock := newTestManualUseCaseWithUsers(t)
+		mock.ExpectQuery(manualFindIDByMailQuery).WithArgs("taro@example.com").
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(10))
 
-	t.Run("発行したセッションCookieはそのまま検証を通りメールアドレスを復元できる", func(t *testing.T) {
-		cookie := u.MakeSessionCookie("taro.nutfes@gmail.com")
-		email, ok := u.VerifySessionCookie(cookie)
+		cookie := u.MakeSessionCookie("taro@example.com")
+		email, ok := u.VerifySessionCookie(context.Background(), cookie)
 		if !ok {
 			t.Fatalf("VerifySessionCookie() ok = false, want true")
 		}
-		if email != "taro.nutfes@gmail.com" {
-			t.Errorf("VerifySessionCookie() email = %q, want %q", email, "taro.nutfes@gmail.com")
+		if email != "taro@example.com" {
+			t.Errorf("VerifySessionCookie() email = %q, want %q", email, "taro@example.com")
 		}
+		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("改ざんしたセッションCookieは拒否される", func(t *testing.T) {
-		cookie := u.MakeSessionCookie("taro.nutfes@gmail.com")
+	t.Run("改ざんしたセッションCookieは、名簿を照会せずに拒否される", func(t *testing.T) {
+		u, mock := newTestManualUseCaseWithUsers(t)
+
+		cookie := u.MakeSessionCookie("taro@example.com")
 		tampered := cookie + "x"
-		if _, ok := u.VerifySessionCookie(tampered); ok {
+		if _, ok := u.VerifySessionCookie(context.Background(), tampered); ok {
 			t.Errorf("VerifySessionCookie(tampered) ok = true, want false")
 		}
+		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("許可リストから外れたメールアドレスのCookieは拒否される", func(t *testing.T) {
-		// allowExtraにもnutfesドメインにも該当しないメールアドレスで発行したCookieは、
-		// 署名が正当でもIsAllowedの再チェックで拒否される
-		cookie := u.MakeSessionCookie("taro@stn.nagaokaut.ac.jp")
-		if _, ok := u.VerifySessionCookie(cookie); ok {
-			t.Errorf("VerifySessionCookie(disallowed email) ok = true, want false")
+	t.Run("名簿から外れたメールアドレスのCookieは拒否される", func(t *testing.T) {
+		// 署名が正当でも、IsAllowedの再チェックで名簿に無ければ拒否される
+		u, mock := newTestManualUseCaseWithUsers(t)
+		mock.ExpectQuery(manualFindIDByMailQuery).WithArgs("taro@example.com").
+			WillReturnRows(sqlmock.NewRows([]string{"id"}))
+
+		cookie := u.MakeSessionCookie("taro@example.com")
+		if _, ok := u.VerifySessionCookie(context.Background(), cookie); ok {
+			t.Errorf("VerifySessionCookie(removed email) ok = true, want false")
 		}
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("名簿を照会できないときは拒否される", func(t *testing.T) {
+		u, mock := newTestManualUseCaseWithUsers(t)
+		mock.ExpectQuery(manualFindIDByMailQuery).WithArgs("taro@example.com").
+			WillReturnError(errors.New("connection refused"))
+
+		cookie := u.MakeSessionCookie("taro@example.com")
+		if _, ok := u.VerifySessionCookie(context.Background(), cookie); ok {
+			t.Errorf("VerifySessionCookie(db error) ok = true, want false")
+		}
+		require.NoError(t, mock.ExpectationsWereMet())
 	})
 }
 
@@ -231,7 +278,7 @@ func fakeIDTokenWithClaims(t *testing.T, claims map[string]any) string {
 // および email_verified=false のレスポンスは拒否されることを確認する。
 func TestManualUseCase_ExchangeCode(t *testing.T) {
 	t.Run("email_verified=trueのレスポンスからメールアドレスを取得できる", func(t *testing.T) {
-		idToken := fakeIDToken(t, "Taro.Nutfes@Gmail.com", true)
+		idToken := fakeIDToken(t, "Taro@Example.com", true)
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]string{"id_token": idToken})
@@ -243,13 +290,13 @@ func TestManualUseCase_ExchangeCode(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ExchangeCode() error = %v, want nil", err)
 		}
-		if email != "taro.nutfes@gmail.com" {
-			t.Errorf("ExchangeCode() email = %q, want %q（小文字化・trim想定）", email, "taro.nutfes@gmail.com")
+		if email != "taro@example.com" {
+			t.Errorf("ExchangeCode() email = %q, want %q（小文字化・trim想定）", email, "taro@example.com")
 		}
 	})
 
 	t.Run("email_verified=falseのレスポンスは拒否される", func(t *testing.T) {
-		idToken := fakeIDToken(t, "taro.nutfes@gmail.com", false)
+		idToken := fakeIDToken(t, "taro@example.com", false)
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]string{"id_token": idToken})
@@ -268,7 +315,7 @@ func TestManualUseCase_ExchangeCode(t *testing.T) {
 
 	t.Run("audが自アプリのクライアントIDと異なるトークンは拒否される", func(t *testing.T) {
 		idToken := fakeIDTokenWithClaims(t, map[string]any{
-			"email": "taro.nutfes@gmail.com", "email_verified": true,
+			"email": "taro@example.com", "email_verified": true,
 			"aud": "other-app", "iss": "https://accounts.google.com",
 		})
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -285,7 +332,7 @@ func TestManualUseCase_ExchangeCode(t *testing.T) {
 
 	t.Run("issがGoogleの発行者でないトークンは拒否される", func(t *testing.T) {
 		idToken := fakeIDTokenWithClaims(t, map[string]any{
-			"email": "taro.nutfes@gmail.com", "email_verified": true,
+			"email": "taro@example.com", "email_verified": true,
 			"aud": "id", "iss": "https://evil.example.com",
 		})
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -310,19 +357,20 @@ func TestManualUseCase_EmptySecretFailsClosed(t *testing.T) {
 		if got := empty.MakeState("stamprally"); got != "" {
 			t.Errorf("MakeState() = %q, want empty", got)
 		}
-		if got := empty.MakeSessionCookie("taro.nutfes@gmail.com"); got != "" {
+		if got := empty.MakeSessionCookie("taro@example.com"); got != "" {
 			t.Errorf("MakeSessionCookie() = %q, want empty", got)
 		}
 	})
 
 	t.Run("空鍵で偽造したCookieは検証を通らない", func(t *testing.T) {
 		// 攻撃の再現: 鍵なし（空鍵）でpayloadと署名を自作する
-		payload := base64.RawURLEncoding.EncodeToString([]byte(`{"email":"attacker.nutfes@gmail.com","exp":99999999999999}`))
+		payload := base64.RawURLEncoding.EncodeToString([]byte(`{"email":"attacker@example.com","exp":99999999999999}`))
 		mac := hmac.New(sha256.New, []byte(""))
 		mac.Write([]byte(payload))
 		forged := payload + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 
-		if _, ok := empty.VerifySessionCookie(forged); ok {
+		// 署名の検証で落ちるので、名簿の照会（userRep）までは進まない
+		if _, ok := empty.VerifySessionCookie(context.Background(), forged); ok {
 			t.Fatalf("VerifySessionCookie(forged) ok = true, want false（空鍵の偽造Cookieは拒否必須）")
 		}
 		if _, ok := empty.VerifyState(forged); ok {

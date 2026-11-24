@@ -22,6 +22,7 @@ type UserRepository interface {
 	All(context.Context) (*sql.Rows, error)
 	Find(context.Context, string) (*sql.Row, error)
 	FindByStudentNumber(context.Context, string) *sql.Row
+	FindIDByMail(context.Context, string) *sql.Row
 	Create(context.Context, string, string, string, string, string, string, string, string, string, string) (int, error)
 	Update(context.Context, string, string, string, string, string, string, string, string, string, string) error
 	UpdateWithSlackUserID(context.Context, string, string, string, string, string, string, string, string, string, string, string) error
@@ -54,6 +55,13 @@ func (ur *userRepository) FindByStudentNumber(c context.Context, studentNumber s
 		fmt.Printf("\x1b[36m%s\n", query)
 	}
 	return row
+}
+
+// メールアドレスから id を取得する（マニュアルの閲覧の判定で使う）
+// 名簿のアドレスは手で入力されるため、大文字・小文字と前後の空白の違いは同じアドレスとして扱う
+func (ur *userRepository) FindIDByMail(c context.Context, mail string) *sql.Row {
+	query := "SELECT id FROM users WHERE LOWER(TRIM(mail)) = LOWER(TRIM($1)) ORDER BY id LIMIT 1"
+	return ur.client.DB().QueryRowContext(c, query, mail)
 }
 
 // 作成

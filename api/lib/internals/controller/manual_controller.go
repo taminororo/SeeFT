@@ -57,7 +57,7 @@ func (mc *manualController) ShowManual(c echo.Context) error {
 	id := c.Param("id")
 
 	if cookie, err := c.Cookie(manualSessionCookieName); err == nil && cookie.Value != "" {
-		if email, ok := mc.u.VerifySessionCookie(cookie.Value); ok {
+		if email, ok := mc.u.VerifySessionCookie(c.Request().Context(), cookie.Value); ok {
 			path, exists := mc.u.ManualPath(id)
 			if !exists {
 				log.Printf("manual_gate: not_found id=%s user=%s", id, maskEmail(email))
@@ -107,7 +107,13 @@ func (mc *manualController) OAuthCallback(c echo.Context) error {
 		return c.HTML(http.StatusOK, mc.renderEntryPage(manualID, notice))
 	}
 
-	if !mc.u.IsAllowed(email) {
+	allowed, err := mc.u.IsAllowed(c.Request().Context(), email)
+	if err != nil {
+		// 名簿を照会できないときは閲覧させない。名簿に無いという案内（403）は出さない
+		log.Printf("manual_gate: allow_check_failed id=%s user=%s err=%v", manualID, maskEmail(email), err)
+		return c.HTML(http.StatusInternalServerError, mc.renderMessagePage("アカウントを確かめられませんでした", "時間をおいて、もう一度お試しください。"))
+	}
+	if !allowed {
 		log.Printf("manual_gate: denied id=%s user=%s", manualID, maskEmail(email))
 		return c.HTML(http.StatusForbidden, mc.renderDeniedPage(email))
 	}
@@ -229,7 +235,7 @@ func (mc *manualController) renderEntryPage(manualID, notice string) string {
 	title := "マニュアル閲覧にはログインが必要です"
 	body := fmt.Sprintf(`<h1>%s</h1>
 %s
-<p>このマニュアルは技大祭実行委員会のメンバー限定です。「example.nutfes@gmail.com」のような実行委員会のGoogleアカウントでログインしてください。</p>
+<p>このマニュアルは技大祭実行委員会のメンバー限定です。実行委員会の名簿に登録したメールアドレスのGoogleアカウントでログインしてください。</p>
 <p><a class="btn" href="%s">Googleでログイン</a></p>`, html.EscapeString(title), noticeHTML, html.EscapeString(authURL))
 
 	return manualPageHTML(title, body)
@@ -250,11 +256,11 @@ func (mc *manualController) renderNotFoundPage(manualID string) string {
 	return manualPageHTML(title, body)
 }
 
-// renderDeniedPage は許可対象外アカウントによるアクセス時の403ページを組み立てる。
+// renderDeniedPage は名簿に無いアカウントによるアクセス時の403ページを組み立てる。
 func (mc *manualController) renderDeniedPage(email string) string {
-	title := "閲覧には委員アカウントが必要です"
+	title := "このアカウントでは閲覧できません"
 	body := fmt.Sprintf(`<h1>%s</h1>
 <p>現在ログイン中のアカウント: <span class="account">%s</span></p>
-<p>このマニュアルは技大祭実行委員会のメンバー限定です。ブラウザのGoogleアカウントを実行委員会用のアカウント（example.nutfes@gmail.com など）に切り替えてから、もう一度お試しください。</p>`, html.EscapeString(title), html.EscapeString(email))
+<p>このマニュアルは、技大祭実行委員会の名簿に登録したメールアドレスのGoogleアカウントでだけ閲覧できます。ブラウザのGoogleアカウントを、名簿に登録したアカウントに切り替えてから、もう一度お試しください。</p>`, html.EscapeString(title), html.EscapeString(email))
 	return manualPageHTML(title, body)
 }

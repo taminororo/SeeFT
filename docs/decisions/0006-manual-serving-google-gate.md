@@ -57,3 +57,4 @@ Googleに求める権限は最小限にした。この範囲なら、Googleの�
 ## 追記
 
 - 2026-11-24：公開に向けて、マニュアルを閲覧できるアカウントの判定の仕方と、OAuthのGCPプロジェクトの持ち方の具体を非公開の別紙に移した（#615）。判断は変えていない。
+- 2026-11-24：閲覧の判定を、ログインしたGoogleアカウントのメールアドレスが名簿（`users`の`mail`）に登録されているかで行う形に変えた（#619）。閲覧できる人を名簿と同じ範囲にそろえ、名簿から外れた人はその時点で閲覧できなくなる。Googleのログインで見せる相手を絞ること、新しく配るものが要らないことは変わらない。判定は`api/lib/usecase/manual_usecase.go#manualUseCase.IsAllowed`のままで、名簿の照会は`api/lib/internals/repository/user_repository.go#userRepository.FindIDByMail`。名簿の`mail`に、ログインに使うGoogleアカウントのアドレスが入っていることが前提になる。

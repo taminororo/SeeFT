@@ -5,11 +5,13 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -18,6 +20,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/NUTFes/SeeFT/api/lib/internals/repository"
 )
 
 // マニュアル閲覧用セッションCookieの有効期限（issue #444: 30日間ログイン状態を維持する）
@@ -31,12 +35,6 @@ const googleTokenEndpoint = "https://oauth2.googleapis.com/token" //nolint:gosec
 
 // IDトークンの発行者として受理する値（Google公式ドキュメントに両表記が明記されている）
 var manualAllowedIssuers = []string{"https://accounts.google.com", "accounts.google.com"}
-
-// 例外的に許可するメール。小文字で記載
-var manualAllowExtra = []string{}
-
-// nutfesドメインの許可判定用（大文字混じりを許容するため case-insensitive）
-var manualAllowedDomainRe = regexp.MustCompile(`(?i)\.nutfes@gmail\.com$`)
 
 // マニュアルIDのバリデーション（パストラバーサル対策）
 var manualIDRe = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
@@ -67,12 +65,13 @@ type ManualUseCase interface {
 	VerifyState(state string) (manualID string, ok bool)
 	// ExchangeCode は認可コードをGoogleのトークンエンドポイントに渡し、認証済みメールアドレスを取得する。
 	ExchangeCode(ctx context.Context, code string) (email string, err error)
-	// IsAllowed はメールアドレスが閲覧許可対象（nutfesドメイン or 例外許可）かどうかを判定する。
-	IsAllowed(email string) bool
+	// IsAllowed はメールアドレスが閲覧許可対象（名簿 users の mail に登録されたアドレス）かどうかを判定する。
+	// 名簿を照会できなかったときは false とエラーを返す。
+	IsAllowed(ctx context.Context, email string) (bool, error)
 	// MakeSessionCookie は閲覧許可済みメールアドレスからセッションCookie値を発行する。
 	MakeSessionCookie(email string) string
-	// VerifySessionCookie はセッションCookie値の署名・期限・現在の許可リストを検証する。
-	VerifySessionCookie(value string) (email string, ok bool)
+	// VerifySessionCookie はセッションCookie値の署名・期限と、そのアドレスが今も名簿にあるかを検証する。
+	VerifySessionCookie(ctx context.Context, value string) (email string, ok bool)
 	// ManualPath はマニュアルIDからHTMLファイルパスを解決する（存在しなければ ok=false）。
 	ManualPath(manualID string) (string, bool)
 	// VerifyUploadToken はAuthorizationヘッダの値（"Bearer <token>"）を検証し、
@@ -86,14 +85,17 @@ type ManualUseCase interface {
 
 type manualUseCase struct {
 	cfg ManualConfig
+	// 閲覧の判定で、ログインしたアカウントのアドレスが名簿にあるかを引く
+	userRep repository.UserRepository
 	// テストからGoogleのトークンエンドポイントを差し替えられるようにフィールドにしている
 	tokenEndpoint string
 }
 
 // NewManualUseCase は ManualUseCase を生成する。
-func NewManualUseCase(cfg ManualConfig) ManualUseCase {
+func NewManualUseCase(cfg ManualConfig, ur repository.UserRepository) ManualUseCase {
 	return &manualUseCase{
 		cfg:           cfg,
+		userRep:       ur,
 		tokenEndpoint: googleTokenEndpoint,
 	}
 }
@@ -218,15 +220,23 @@ func (u *manualUseCase) ExchangeCode(ctx context.Context, code string) (string, 
 	return email, nil
 }
 
-// IsAllowed はメールアドレスが閲覧許可対象（nutfesドメイン or 例外許可）かどうかを判定する。
-func (u *manualUseCase) IsAllowed(email string) bool {
+// IsAllowed はメールアドレスが閲覧許可対象（名簿 users の mail に登録されたアドレス）かどうかを判定する。
+// 閲覧できる人を名簿と同じ範囲にそろえ、名簿から外れた人はその時点で閲覧できなくする（#619）。
+// 名簿を照会できなかったときは false とエラーを返し、呼び出し側は閲覧させない（fail-closed）。
+func (u *manualUseCase) IsAllowed(ctx context.Context, email string) (bool, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" {
-		return false
+		return false, nil
 	}
-	if manualAllowedDomainRe.MatchString(email) {
-		return true
+	var id int
+	err := u.userRep.FindIDByMail(ctx, email).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
 	}
-	return slices.Contains(manualAllowExtra, strings.ToLower(email))
+	if err != nil {
+		return false, fmt.Errorf("名簿のメールアドレスの照会失敗: %w", err)
+	}
+	return true, nil
 }
 
 type manualSessionPayload struct {
@@ -243,9 +253,9 @@ func (u *manualUseCase) MakeSessionCookie(email string) string {
 	return u.signPayload(payload)
 }
 
-// VerifySessionCookie はセッションCookie値の署名・期限・現在の許可リストを検証する。
-// 許可リストからの削除を即座に反映させるため、署名検証後にIsAllowedを再チェックする。
-func (u *manualUseCase) VerifySessionCookie(value string) (string, bool) {
+// VerifySessionCookie はセッションCookie値の署名・期限と、そのアドレスが今も名簿にあるかを検証する。
+// 名簿からの削除を即座に反映させるため、署名検証後にIsAllowedを再チェックする。
+func (u *manualUseCase) VerifySessionCookie(ctx context.Context, value string) (string, bool) {
 	raw, ok := u.verifySignedPayload(value)
 	if !ok {
 		return "", false
@@ -257,7 +267,13 @@ func (u *manualUseCase) VerifySessionCookie(value string) (string, bool) {
 	if time.Now().UnixMilli() > p.Exp {
 		return "", false
 	}
-	if !u.IsAllowed(p.Email) {
+	allowed, err := u.IsAllowed(ctx, p.Email)
+	if err != nil {
+		// 名簿を照会できないときは閲覧させない。呼び出し側はログインの案内を返す
+		log.Printf("manual_gate: allow_check_failed err=%v", err)
+		return "", false
+	}
+	if !allowed {
 		return "", false
 	}
 	return p.Email, true
