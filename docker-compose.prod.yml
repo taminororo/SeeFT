@@ -29,20 +29,3 @@ services:
     ports: ["1234:1234"]
     environment:
       NUTMEG_DB_SSLMODE: require
-
-  admin:
-    container_name: "nutfes-seeft-admin"
-    build: 
-      context: ./admin
-      dockerfile: prod.Dockerfile
-    volumes:
-      - ./admin:/app
-    command: sh -c "npm install && npm run dev"
-    ports:
-      - "5000:3000"
-    environment:
-      NEXT_PUBLIC_APP_ENV: "production"
-    stdin_open: true
-    tty: true
-    depends_on: [api]
-
